@@ -78,13 +78,17 @@
         return base64url(bytes);
       }
 
-      async function sha256(text) {
+      // TikTok requires the PKCE code_challenge to be the lowercase HEX
+      // encoding of SHA-256(verifier) (not base64url).
+      async function sha256hex(text) {
         var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-        return base64url(new Uint8Array(digest));
+        return Array.from(new Uint8Array(digest))
+          .map(function (b) { return b.toString(16).padStart(2, "0"); })
+          .join("");
       }
 
       function buildAuthUrl(verifier, state) {
-        return sha256(verifier).then(function (challenge) {
+        return sha256hex(verifier).then(function (challenge) {
           var url = new URL("https://www.tiktok.com/v2/auth/authorize/");
           url.searchParams.set("client_key", CLIENT_KEY);
           url.searchParams.set("scope", SCOPES.join(","));
