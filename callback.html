@@ -35,12 +35,9 @@
       }
       if (!code) return fail("No authorization code found in the URL.");
 
-      var saved = sessionStorage.getItem("tt_state");
-      if (saved && state && saved !== state) {
-        return fail("State mismatch. Please restart the connection flow.");
+      if (!state) {
+        return fail("Missing state. Please restart the connection flow.");
       }
-      var verifier = sessionStorage.getItem("tt_verifier");
-      if (!verifier) return fail("Missing PKCE verifier. Please restart the connection flow.");
 
       var cfg = window.TT_CONFIG || {};
       if (!cfg.backend) return fail("Backend URL is not configured.");
@@ -50,7 +47,7 @@
       fetch(cfg.backend + "/api/exchange", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: code, verifier: verifier })
+        body: JSON.stringify({ code: code, state: state })
       })
         .then(function (r) { return r.json(); })
         .then(function (tok) {
@@ -58,8 +55,6 @@
             throw new Error((tok && (tok.error_description || tok.error || tok.message)) || "Token exchange failed");
           }
           sessionStorage.setItem("tt_tokens", JSON.stringify(tok));
-          sessionStorage.removeItem("tt_verifier");
-          sessionStorage.removeItem("tt_state");
           out.textContent = "Connected. Opening your dashboard…";
           out.className = "hint";
           location.replace("dashboard.html");

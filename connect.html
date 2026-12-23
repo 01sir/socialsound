@@ -50,85 +50,45 @@
 
   <script>
     (function () {
-      // Replace both values with the exact configuration from your TikTok developer app.
       var CFG = window.TT_CONFIG || {};
-      var CLIENT_KEY = CFG.clientKey || "YOUR_TIKTOK_CLIENT_KEY";
-      var REDIRECT_URI = CFG.redirectUri || "https://01sir.github.io/socialsound/callback.html";
-      // Remove any scope you do not actually use before submitting for review.
-      var SCOPES = [
-        "user.info.basic",
-        "user.info.profile",
-        "user.info.stats",
-        "video.list",
-        "video.publish",
-        "video.upload"
-      ];
-
       var qrStatus = document.getElementById("qr-status");
       var qrBox = document.querySelector(".qr-box");
       var authLink = document.getElementById("auth-link");
 
-      function base64url(bytes) {
-        var s = "";
-        for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-        return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      }
-
-      function randomString(len) {
-        var bytes = new Uint8Array(len);
-        crypto.getRandomValues(bytes);
-        return base64url(bytes);
-      }
-
-      // TikTok requires the PKCE code_challenge to be the lowercase HEX
-      // encoding of SHA-256(verifier) (not base64url).
-      async function sha256hex(text) {
-        var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-        return Array.from(new Uint8Array(digest))
-          .map(function (b) { return b.toString(16).padStart(2, "0"); })
-          .join("");
-      }
-
-      function buildAuthUrl(verifier, state) {
-        return sha256hex(verifier).then(function (challenge) {
-          var url = new URL("https://www.tiktok.com/v2/auth/authorize/");
-          url.searchParams.set("client_key", CLIENT_KEY);
-          url.searchParams.set("scope", SCOPES.join(","));
-          url.searchParams.set("response_type", "code");
-          url.searchParams.set("redirect_uri", REDIRECT_URI);
-          url.searchParams.set("state", state);
-          url.searchParams.set("code_challenge", challenge);
-          url.searchParams.set("code_challenge_method", "S256");
-          return url.toString();
-        });
-      }
-
       async function refresh() {
-        if (CLIENT_KEY.indexOf("YOUR_") === 0 || REDIRECT_URI.indexOf("YOUR_") > -1) {
-          qrStatus.textContent = "Configure CLIENT_KEY and REDIRECT_URI first.";
+        if (!CFG.backend) {
+          qrStatus.textContent = "Backend URL is not configured.";
           qrStatus.className = "status error";
           return;
         }
-        var verifier = randomString(48);
-        var state = randomString(16);
-        sessionStorage.setItem("tt_verifier", verifier);
-        sessionStorage.setItem("tt_state", state);
-
-        var authUrl = await buildAuthUrl(verifier, state);
-        authLink.href = authUrl;
-
-        if (typeof window.QRCode === "function") {
-          qrBox.innerHTML = "";
-          new window.QRCode(qrBox, {
-            text: authUrl,
-            width: 220,
-            height: 220,
-            correctLevel: window.QRCode.CorrectLevel ? window.QRCode.CorrectLevel.M : undefined
+        qrStatus.textContent = "Preparing authorization…";
+        qrStatus.className = "status";
+        try {
+          var res = await fetch(CFG.backend + "/api/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}"
           });
-          qrStatus.textContent = "Waiting for connection…";
-          qrStatus.className = "status";
-        } else {
-          qrStatus.textContent = "QR library not loaded. Use the Open link tab.";
+          var data = await res.json();
+          if (!data || !data.authUrl) {
+            throw new Error((data && (data.error_description || data.error || data.message)) || "Could not create an authorization URL");
+          }
+          authLink.href = data.authUrl;
+          if (typeof window.QRCode === "function") {
+            qrBox.innerHTML = "";
+            new window.QRCode(qrBox, {
+              text: data.authUrl,
+              width: 220,
+              height: 220,
+              correctLevel: window.QRCode.CorrectLevel ? window.QRCode.CorrectLevel.M : undefined
+            });
+            qrStatus.textContent = "Waiting for connection…";
+          } else {
+            qrStatus.textContent = "QR library not loaded. Use the Open link tab.";
+            qrStatus.className = "status error";
+          }
+        } catch (e) {
+          qrStatus.textContent = "Could not start authorization: " + e.message;
           qrStatus.className = "status error";
         }
       }
@@ -148,7 +108,6 @@
       document.getElementById("refresh").addEventListener("click", refresh);
 
       window.addEventListener("DOMContentLoaded", function () {
-        // wait for the deferred QR library
         var tries = 0;
         (function waitForQr() {
           if (window.QRCode || tries++ > 50) return refresh();
