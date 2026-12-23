@@ -6,7 +6,7 @@
   <title>Connect TikTok — SocialSound</title>
   <link rel="icon" type="image/png" href="app-icon.png" />
   <link rel="stylesheet" href="styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js" defer></script>
+  <script src="qrcode.min.js" defer></script>
   <script src="config.js"></script>
 </head>
 <body>
@@ -65,7 +65,7 @@
       ];
 
       var qrStatus = document.getElementById("qr-status");
-      var canvas = document.getElementById("qr");
+      var qrBox = document.querySelector(".qr-box");
       var authLink = document.getElementById("auth-link");
 
       function base64url(bytes) {
@@ -117,8 +117,14 @@
         var authUrl = await buildAuthUrl(verifier, state);
         authLink.href = authUrl;
 
-        if (window.QRCode && typeof window.QRCode.toCanvas === "function") {
-          await window.QRCode.toCanvas(canvas, authUrl, { width: 220, margin: 1 });
+        if (typeof window.QRCode === "function") {
+          qrBox.innerHTML = "";
+          new window.QRCode(qrBox, {
+            text: authUrl,
+            width: 220,
+            height: 220,
+            correctLevel: window.QRCode.CorrectLevel ? window.QRCode.CorrectLevel.M : undefined
+          });
           qrStatus.textContent = "Waiting for connection…";
           qrStatus.className = "status";
         } else {
