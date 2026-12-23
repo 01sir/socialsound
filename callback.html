@@ -6,14 +6,14 @@
   <title>Authorization received — SocialSound</title>
   <link rel="icon" type="image/png" href="app-icon.png" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="config.js"></script>
 </head>
 <body>
   <main class="connect-wrap">
     <div class="connect-card">
-      <h1>Authorization received</h1>
-      <p class="sub">TikTok sent you back to SocialSound.</p>
+      <h1>Connecting your TikTok account…</h1>
+      <p class="sub">SocialSound is completing the authorization with TikTok.</p>
       <p id="result" class="hint">Processing…</p>
-      <p class="hint">This page is a template. In production, send the authorization code to your backend at <code>/callback</code>, exchange it for tokens, and then redirect to the dashboard.</p>
       <p><a class="btn btn-sm" href="index.html">Back to home</a></p>
     </div>
   </main>
@@ -24,23 +24,49 @@
       var err = params.get("error");
       var code = params.get("code");
       var state = params.get("state");
+
+      function fail(msg) {
+        out.textContent = msg;
+        out.className = "hint error";
+      }
+
       if (err) {
-        out.textContent = "Authorization failed: " + err + (params.get("error_description") ? " — " + params.get("error_description") : "");
-        out.className = "hint error";
-        return;
+        return fail("Authorization failed: " + err + (params.get("error_description") ? " — " + params.get("error_description") : ""));
       }
-      if (!code) {
-        out.textContent = "No authorization code found in the URL.";
-        out.className = "hint error";
-        return;
-      }
+      if (!code) return fail("No authorization code found in the URL.");
+
       var saved = sessionStorage.getItem("tt_state");
       if (saved && state && saved !== state) {
-        out.textContent = "State mismatch. Please restart the connection flow.";
-        out.className = "hint error";
-        return;
+        return fail("State mismatch. Please restart the connection flow.");
       }
-      out.textContent = "Success. Authorization code received (" + code.slice(0, 8) + "…).";
+      var verifier = sessionStorage.getItem("tt_verifier");
+      if (!verifier) return fail("Missing PKCE verifier. Please restart the connection flow.");
+
+      var cfg = window.TT_CONFIG || {};
+      if (!cfg.backend) return fail("Backend URL is not configured.");
+
+      out.textContent = "Exchanging the authorization code for an access token…";
+
+      fetch(cfg.backend + "/api/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: code, verifier: verifier })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (tok) {
+          if (!tok || !tok.access_token) {
+            throw new Error((tok && (tok.error_description || tok.error || tok.message)) || "Token exchange failed");
+          }
+          sessionStorage.setItem("tt_tokens", JSON.stringify(tok));
+          sessionStorage.removeItem("tt_verifier");
+          sessionStorage.removeItem("tt_state");
+          out.textContent = "Connected. Opening your dashboard…";
+          out.className = "hint";
+          location.replace("dashboard.html");
+        })
+        .catch(function (e) {
+          fail("Could not complete the connection: " + e.message);
+        });
     })();
   </script>
 </body>

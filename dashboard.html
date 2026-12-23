@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dashboard — SocialSound</title>
+  <link rel="icon" type="image/png" href="app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="config.js"></script>
+  <style>
+    .dash { max-width: 980px; margin: 0 auto; padding: 36px 20px 80px; }
+    .dash h1 { font-size: 26px; margin: 0 0 6px; }
+    .muted { color: #5a6270; font-size: 14px; }
+    .panel { border: 1px solid #e5e8ee; border-radius: 14px; padding: 22px; margin-top: 20px; background: #fff; }
+    .panel h2 { margin: 0 0 14px; font-size: 18px; }
+    .profile { display: flex; gap: 18px; align-items: flex-start; }
+    .profile img.avatar { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; background: #eef1f5; }
+    .kv { font-size: 14px; margin: 4px 0; color: #2a2f38; word-break: break-all; }
+    .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+    .stat { flex: 1 1 110px; background: #f6f8fb; border-radius: 10px; padding: 12px 14px; }
+    .stat b { display: block; font-size: 20px; }
+    .stat span { font-size: 12px; color: #5a6270; }
+    .video-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .video { border: 1px solid #e5e8ee; border-radius: 10px; overflow: hidden; }
+    .video img { width: 100%; height: 150px; object-fit: cover; display: block; background: #eef1f5; }
+    .video .meta { padding: 10px 12px; font-size: 13px; }
+    .video .meta b { display: block; margin-bottom: 4px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    .row label { font-size: 13px; }
+    input[type=text], input[type=file] { padding: 8px 10px; border: 1px solid #cfd5de; border-radius: 8px; font-size: 14px; }
+    input[type=text] { min-width: 280px; }
+    pre { background: #f6f8fb; border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; max-height: 260px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">SocialSound</a>
+      <nav>
+        <a href="index.html">Home</a>
+        <a href="connect.html">Connect</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="dash">
+    <h1 id="title">TikTok dashboard</h1>
+    <p class="muted" id="status">Loading…</p>
+
+    <div id="no-token" class="panel hidden">
+      <p>No connected TikTok account yet. Use the button below to connect one.</p>
+      <a class="btn" href="connect.html">Connect TikTok</a>
+    </div>
+
+    <div id="content" class="hidden">
+      <section class="panel">
+        <h2>Connected account</h2>
+        <div class="profile">
+          <img id="avatar" class="avatar" alt="" />
+          <div>
+            <div class="kv"><strong id="display-name"></strong> <span id="username"></span></div>
+            <div class="kv" id="bio"></div>
+            <div class="kv">open_id: <span id="open-id"></span></div>
+            <div class="kv">union_id: <span id="union-id"></span></div>
+            <div class="kv" id="verified"></div>
+            <div class="kv" id="profile-link"></div>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="followers">—</b><span>Followers</span></div>
+          <div class="stat"><b id="following">—</b><span>Following</span></div>
+          <div class="stat"><b id="likes">—</b><span>Likes</span></div>
+          <div class="stat"><b id="video-count">—</b><span>Videos</span></div>
+        </div>
+        <p class="muted" id="me-note"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Recent public videos <span class="muted" id="video-note"></span></h2>
+        <div id="videos" class="video-list"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Publish a video</h2>
+        <p class="muted">Choose a small MP4. Direct posts are created with privacy level "Only me" (SELF_ONLY).</p>
+        <div class="row">
+          <input id="file" type="file" accept="video/mp4,video/quicktime" />
+        </div>
+        <div class="row">
+          <input id="caption" type="text" placeholder="Caption / title" maxlength="150" value="SocialSound demo" />
+        </div>
+        <div class="row">
+          <label><input type="radio" name="mode" value="publish" checked /> Post to profile</label>
+          <label><input type="radio" name="mode" value="draft" /> Upload as draft</label>
+        </div>
+        <div class="row">
+          <button id="publish-btn" class="btn" type="button">Publish</button>
+          <button id="disconnect" class="btn btn-ghost" type="button">Disconnect</button>
+        </div>
+        <p id="publish-status" class="muted"></p>
+        <pre id="publish-result" class="hidden"></pre>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var cfg = window.TT_CONFIG || {};
+      var tokens = null;
+      try { tokens = JSON.parse(sessionStorage.getItem("tt_tokens") || "null"); } catch (e) { tokens = null; }
+
+      var statusEl = document.getElementById("status");
+      var noToken = document.getElementById("no-token");
+      var content = document.getElementById("content");
+
+      if (!tokens || !tokens.access_token) {
+        statusEl.textContent = "";
+        noToken.classList.remove("hidden");
+        return;
+      }
+      content.classList.remove("hidden");
+
+      function showError(msg) {
+        statusEl.textContent = msg;
+        statusEl.style.color = "#b42318";
+      }
+
+      function api(path, options) {
+        return fetch(cfg.backend + path, options).then(function (r) { return r.json(); });
+      }
+
+      function loadProfile() {
+        statusEl.textContent = "Loading your TikTok data…";
+        return api("/api/me", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ access_token: tokens.access_token })
+        }).then(function (data) {
+          if (!data || !data.data || !data.data.user) {
+            throw new Error((data && data.error && (data.error.message || data.error.code)) || "Could not load profile");
+          }
+          var u = data.data.user;
+          document.getElementById("avatar").src = u.avatar_url || u.avatar_large_url || "";
+          document.getElementById("display-name").textContent = u.display_name || "";
+          document.getElementById("username").textContent = u.username ? "(@" + u.username + ")" : "";
+          document.getElementById("bio").textContent = u.bio_description || "";
+          document.getElementById("open-id").textContent = u.open_id || "—";
+          document.getElementById("union-id").textContent = u.union_id || "—";
+          document.getElementById("verified").textContent = u.is_verified ? "Verified account" : "Not verified";
+          if (u.profile_deep_link) {
+            document.getElementById("profile-link").innerHTML =
+              'Profile: <a href="' + u.profile_deep_link + '" target="_blank" rel="noopener">' + u.profile_deep_link + "</a>";
+          }
+          document.getElementById("followers").textContent = u.follower_count != null ? u.follower_count : "—";
+          document.getElementById("following").textContent = u.following_count != null ? u.following_count : "—";
+          document.getElementById("likes").textContent = u.likes_count != null ? u.likes_count : "—";
+          document.getElementById("video-count").textContent = u.video_count != null ? u.video_count : "—";
+          if (data.notice) document.getElementById("me-note").textContent = data.notice;
+          statusEl.textContent = "Connected. Data loaded.";
+          statusEl.style.color = "";
+        });
+      }
+
+      function loadVideos() {
+        return api("/api/videos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ access_token: tokens.access_token })
+        }).then(function (data) {
+          var box = document.getElementById("videos");
+          box.innerHTML = "";
+          if (!data || !data.data || !data.data.videos) {
+            var msg = (data && data.error && (data.error.message || data.error.code)) || "No videos returned.";
+            document.getElementById("video-note").textContent = "(" + msg + ")";
+            return;
+          }
+          var videos = data.data.videos;
+          document.getElementById("video-note").textContent = "(" + videos.length + ")";
+          if (!videos.length) {
+            box.innerHTML = '<p class="muted">No public videos yet.</p>';
+            return;
+          }
+          videos.forEach(function (v) {
+            var div = document.createElement("div");
+            div.className = "video";
+            div.innerHTML =
+              '<img src="' + (v.cover_image_url || "") + '" alt="" />' +
+              '<div class="meta"><b>' + (v.title || "Untitled") + "</b>" +
+              "Duration: " + (v.duration || 0) + "s<br>" +
+              "Views: " + (v.view_count != null ? v.view_count : "—") +
+              " · Likes: " + (v.like_count != null ? v.like_count : "—") +
+              " · Comments: " + (v.comment_count != null ? v.comment_count : "—") +
+              " · Shares: " + (v.share_count != null ? v.share_count : "—") +
+              (v.share_url ? '<br><a href="' + v.share_url + '" target="_blank" rel="noopener">Open video</a>' : "") +
+              "</div>";
+            box.appendChild(div);
+          });
+        });
+      }
+
+      function publish() {
+        var fileEl = document.getElementById("file");
+        var file = fileEl.files && fileEl.files[0];
+        var status = document.getElementById("publish-status");
+        var result = document.getElementById("publish-result");
+        if (!file) {
+          status.textContent = "Choose a video file first.";
+          status.style.color = "#b42318";
+          return;
+        }
+        var mode = document.querySelector('input[name="mode"]:checked').value;
+        var title = document.getElementById("caption").value || "SocialSound demo";
+        status.style.color = "";
+        status.textContent = "Uploading " + file.name + " (" + Math.round(file.size / 1024) + " KB)…";
+        result.classList.add("hidden");
+
+        file.arrayBuffer().then(function (buf) {
+          return fetch(cfg.backend + "/api/publish?mode=" + encodeURIComponent(mode) + "&title=" + encodeURIComponent(title), {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + tokens.access_token,
+              "Content-Type": "video/mp4"
+            },
+            body: buf
+          });
+        }).then(function (r) { return r.json(); }).then(function (data) {
+          var st = data && data.status && data.status.data && data.status.data.status;
+          if (data.ok) {
+            status.textContent = "Done. Publish status: " + (st || (data.mode === "draft" ? "sent to inbox" : "submitted"));
+          } else {
+            status.textContent = "Failed at stage: " + (data.stage || "unknown");
+            status.style.color = "#b42318";
+          }
+          result.textContent = JSON.stringify(data, null, 2);
+          result.classList.remove("hidden");
+        }).catch(function (e) {
+          status.textContent = "Upload error: " + e.message;
+          status.style.color = "#b42318";
+        });
+      }
+
+      document.getElementById("publish-btn").addEventListener("click", publish);
+      document.getElementById("disconnect").addEventListener("click", function () {
+        sessionStorage.removeItem("tt_tokens");
+        location.href = "connect.html";
+      });
+
+      Promise.all([loadProfile(), loadVideos()]).catch(function (e) {
+        showError("Error: " + e.message);
+      });
+    })();
+  </script>
+</body>
+</html>
