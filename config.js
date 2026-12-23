@@ -3,5 +3,5 @@
 window.TT_CONFIG = {
   clientKey: "sbaw19gmli3st8i02l",
   redirectUri: "https://01sir.github.io/socialsound/callback.html",
-  backend: "https://island-tournament-foo-reseller.trycloudflare.com"
+  backend: "https://every-expenses-corners-bristol.trycloudflare.com"
 };
