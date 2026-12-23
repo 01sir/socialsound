@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Authorization received — SocialSound</title>
+  <link rel="icon" type="image/png" href="app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="connect-wrap">
+    <div class="connect-card">
+      <h1>Authorization received</h1>
+      <p class="sub">TikTok sent you back to SocialSound.</p>
+      <p id="result" class="hint">Processing…</p>
+      <p class="hint">This page is a template. In production, send the authorization code to your backend at <code>/callback</code>, exchange it for tokens, and then redirect to the dashboard.</p>
+      <p><a class="btn btn-sm" href="index.html">Back to home</a></p>
+    </div>
+  </main>
+  <script>
+    (function () {
+      var out = document.getElementById("result");
+      var params = new URLSearchParams(location.search);
+      var err = params.get("error");
+      var code = params.get("code");
+      var state = params.get("state");
+      if (err) {
+        out.textContent = "Authorization failed: " + err + (params.get("error_description") ? " — " + params.get("error_description") : "");
+        out.className = "hint error";
+        return;
+      }
+      if (!code) {
+        out.textContent = "No authorization code found in the URL.";
+        out.className = "hint error";
+        return;
+      }
+      var saved = sessionStorage.getItem("tt_state");
+      if (saved && state && saved !== state) {
+        out.textContent = "State mismatch. Please restart the connection flow.";
+        out.className = "hint error";
+        return;
+      }
+      out.textContent = "Success. Authorization code received (" + code.slice(0, 8) + "…).";
+    })();
+  </script>
+</body>
+</html>

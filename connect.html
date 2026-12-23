@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Connect TikTok — SocialSound</title>
+  <link rel="icon" type="image/png" href="app-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">SocialSound</a>
+      <nav>
+        <a href="index.html">Home</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="connect-wrap">
+    <div class="connect-card">
+      <h1>Connect TikTok</h1>
+      <p class="sub">Choose how to authorize. You will be redirected back automatically after approval.</p>
+
+      <div class="tabs" role="tablist">
+        <button id="tab-qr" role="tab" aria-selected="true" aria-controls="panel-qr">Scan QR</button>
+        <button id="tab-link" role="tab" aria-selected="false" aria-controls="panel-link">Open link</button>
+      </div>
+
+      <div id="panel-qr">
+        <p class="hint">Open TikTok on your phone, scan the QR code, and confirm the authorization.</p>
+        <div class="qr-box"><canvas id="qr" width="220" height="220"></canvas></div>
+        <p id="qr-status" class="status">Waiting for connection…</p>
+        <p><button id="refresh" class="btn btn-ghost btn-sm link-btn" type="button">Refresh QR code</button></p>
+      </div>
+
+      <div id="panel-link" hidden>
+        <p class="hint">Continue in your browser. You will be asked to log in to TikTok and approve access.</p>
+        <p><a id="auth-link" class="btn" href="#" target="_self">Continue to TikTok</a></p>
+      </div>
+
+      <p class="hint">You can revoke access at any time in TikTok: Settings → Security and login → Manage app permissions.</p>
+    </div>
+    <p class="brand-caption">SocialSound · Built on TikTok Login Kit (OAuth 2.0)</p>
+  </main>
+
+  <script>
+    (function () {
+      // Replace both values with the exact configuration from your TikTok developer app.
+      var CLIENT_KEY = "YOUR_TIKTOK_CLIENT_KEY";
+      var REDIRECT_URI = "https://01sir.github.io/socialsound/callback.html";
+      // Remove any scope you do not actually use before submitting for review.
+      var SCOPES = [
+        "user.info.basic",
+        "user.info.profile",
+        "user.info.stats",
+        "video.list",
+        "video.publish",
+        "video.upload"
+      ];
+
+      var qrStatus = document.getElementById("qr-status");
+      var canvas = document.getElementById("qr");
+      var authLink = document.getElementById("auth-link");
+
+      function base64url(bytes) {
+        var s = "";
+        for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+
+      function randomString(len) {
+        var bytes = new Uint8Array(len);
+        crypto.getRandomValues(bytes);
+        return base64url(bytes);
+      }
+
+      async function sha256(text) {
+        var digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+        return base64url(new Uint8Array(digest));
+      }
+
+      function buildAuthUrl(verifier, state) {
+        return sha256(verifier).then(function (challenge) {
+          var url = new URL("https://www.tiktok.com/v2/auth/authorize/");
+          url.searchParams.set("client_key", CLIENT_KEY);
+          url.searchParams.set("scope", SCOPES.join(","));
+          url.searchParams.set("response_type", "code");
+          url.searchParams.set("redirect_uri", REDIRECT_URI);
+          url.searchParams.set("state", state);
+          url.searchParams.set("code_challenge", challenge);
+          url.searchParams.set("code_challenge_method", "S256");
+          return url.toString();
+        });
+      }
+
+      async function refresh() {
+        if (CLIENT_KEY.indexOf("YOUR_") === 0 || REDIRECT_URI.indexOf("YOUR_") > -1) {
+          qrStatus.textContent = "Configure CLIENT_KEY and REDIRECT_URI first.";
+          qrStatus.className = "status error";
+          return;
+        }
+        var verifier = randomString(48);
+        var state = randomString(16);
+        sessionStorage.setItem("tt_verifier", verifier);
+        sessionStorage.setItem("tt_state", state);
+
+        var authUrl = await buildAuthUrl(verifier, state);
+        authLink.href = authUrl;
+
+        if (window.QRCode && typeof window.QRCode.toCanvas === "function") {
+          await window.QRCode.toCanvas(canvas, authUrl, { width: 220, margin: 1 });
+          qrStatus.textContent = "Waiting for connection…";
+          qrStatus.className = "status";
+        } else {
+          qrStatus.textContent = "QR library not loaded. Use the Open link tab.";
+          qrStatus.className = "status error";
+        }
+      }
+
+      document.getElementById("tab-qr").addEventListener("click", function () {
+        this.setAttribute("aria-selected", "true");
+        document.getElementById("tab-link").setAttribute("aria-selected", "false");
+        document.getElementById("panel-qr").hidden = false;
+        document.getElementById("panel-link").hidden = true;
+      });
+      document.getElementById("tab-link").addEventListener("click", function () {
+        this.setAttribute("aria-selected", "true");
+        document.getElementById("tab-qr").setAttribute("aria-selected", "false");
+        document.getElementById("panel-qr").hidden = true;
+        document.getElementById("panel-link").hidden = false;
+      });
+      document.getElementById("refresh").addEventListener("click", refresh);
+
+      window.addEventListener("DOMContentLoaded", function () {
+        // wait for the deferred QR library
+        var tries = 0;
+        (function waitForQr() {
+          if (window.QRCode || tries++ > 50) return refresh();
+          setTimeout(waitForQr, 100);
+        })();
+      });
+    })();
+  </script>
+</body>
+</html>
